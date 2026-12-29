@@ -31,7 +31,8 @@ namespace VectorAeroLab.Aero
             public float ControlAuthority;
             public float LiftMult;
             public float DragMult;
-            public float EffectiveLiftCoeff;
+            public float AeroStrength;
+            public float EffectiveAreaM2;
             public float LiveScale;
             public Vector3 HingeLocalPos;
             public Quaternion HingeNeutralRot;
@@ -41,7 +42,7 @@ namespace VectorAeroLab.Aero
 
         private Type _tFlap;
         private FieldInfo _fIsFwd, _fIsMirrored, _fMinFold, _fMaxFold, _fSkyTrim, _fAuth;
-        private FieldInfo _fLiftMult, _fDragMult, _fEnPitch, _fEnRoll, _fEnYaw, _fEditorPreview;
+        private FieldInfo _fLiftMult, _fDragMult, _fAeroStrength, _fEnPitch, _fEnRoll, _fEnYaw, _fEditorPreview;
         private FieldInfo _fActiveArea, _fActiveCop, _fHingePos, _fHingeRot, _fFlapArea, _fBladeCop;
         private MethodInfo _mGetLiveScale;
         private bool _resolved;
@@ -83,6 +84,7 @@ namespace VectorAeroLab.Aero
                 _fAuth = _tFlap.GetField("controlAuthority", pub);
                 _fLiftMult = _tFlap.GetField("liftMultiplier", pub);
                 _fDragMult = _tFlap.GetField("dragMultiplier", pub);
+                _fAeroStrength = _tFlap.GetField("aeroStrength", pub);
                 _fEnPitch = _tFlap.GetField("enablePitch", pub);
                 _fEnRoll = _tFlap.GetField("enableRoll", pub);
                 _fEnYaw = _tFlap.GetField("enableYaw", pub);
@@ -169,7 +171,8 @@ namespace VectorAeroLab.Aero
                             ControlAuthority = Mathf.Clamp(auth, 0f, 45f),
                             LiftMult = _fLiftMult != null ? (float)_fLiftMult.GetValue(pm) : 1.0f,
                             DragMult = _fDragMult != null ? (float)_fDragMult.GetValue(pm) : 1.15f,
-                            EffectiveLiftCoeff = area * liveScale * liveScale * AreaToLiftCoeff,
+                            AeroStrength = _fAeroStrength != null ? Mathf.Clamp((float)_fAeroStrength.GetValue(pm), 0.25f, 3.0f) : 1.0f,
+                            EffectiveAreaM2 = area * liveScale * liveScale,
                             LiveScale = liveScale,
                             HingeLocalPos = hingePos,
                             HingeNeutralRot = hingeRot,
@@ -191,15 +194,23 @@ namespace VectorAeroLab.Aero
             return false;
         }
 
+        private static float EvaluateNormalCoeff(float mach)
+        {
+            if (mach <= 0.60f) return 1.28f;
+            if (mach <= 1.15f) return 1.28f + 0.37f * ((mach - 0.60f) / 0.55f);
+            if (mach <= 3.00f) return 1.65f + 0.13f * ((mach - 1.15f) / 1.85f);
+            if (mach <= 10.0f) return 1.78f + 0.06f * ((mach - 3.00f) / 7.00f);
+            return 1.84f;
+        }
+
         /// <summary>
-        /// Evaluates one flap at a specific fold angle (exact parity with ModuleStarshipFlap.EvaluateAeroForces).
-        /// Returns forces in kN and world CoP.
+        /// Evaluates one flap at a specific fold angle (1:1 parity with upgraded Newtonian + Flat-Plate
+        /// ModuleStarshipFlap.EvaluateAeroForces). Returns orthogonal lift/drag forces in kN and world CoP.
         /// </summary>
         public void EvaluateFlap(
             FlapSnapshot f, float foldDeg, Vector3 velDir, double qPa, float mach,
             out Vector3 liftKN, out Vector3 dragKN, out Vector3 copWorld)
         {
-            EnsureCurves();
             float signedAngle = f.IsMirrored ? foldDeg : -foldDeg;
             Quaternion hingeRot = f.HingeNeutralRot * Quaternion.AngleAxis(signedAngle, Vector3.up);
             Vector3 windwardLocal = f.IsMirrored ? new Vector3(0f, 0f, -1f) : new Vector3(0f, 0f, 1f);
@@ -209,19 +220,33 @@ namespace VectorAeroLab.Aero
 
             float dot = Vector3.Dot(velDir, normalWorld);
             float absDot = Mathf.Abs(dot);
+            float signDot = dot >= 0f ? 1f : -1f;
+            float qKpa = (float)(qPa * 0.001);
+            float strength = f.AeroStrength;
 
-            float lCurve = _liftCurve != null ? _liftCurve.Evaluate(absDot) : Mathf.Sin(2f * Mathf.Asin(Mathf.Clamp01(absDot)));
-            float lMach = _liftMachCurve != null ? _liftMachCurve.Evaluate(mach) : 0.1f;
-            float dCurve = _dragCurve != null ? _dragCurve.Evaluate(absDot) : (0.02f + 1.43f * absDot);
-            float dMach = _dragMachCurve != null ? _dragMachCurve.Evaluate(mach) : 0.3f;
+            float cn = EvaluateNormalCoeff(mach);
+            float pExp = Mathf.Lerp(1.35f, 2.00f, Mathf.Clamp01((mach - 0.80f) / 2.20f));
+            float sinPow = absDot > 1e-5f ? Mathf.Pow(absDot, pExp) : 0f;
 
-            float cl = Mathf.Sign(dot) * lCurve * lMach * f.EffectiveLiftCoeff * f.LiftMult;
-            float liftMag = (float)(qPa * (double)(PhysicsGlobals.LiftMultiplier * cl));
-            liftKN = (!float.IsNaN(liftMag) && liftMag != 0f) ? (-normalWorld * liftMag) : Vector3.zero;
+            float normalMagKN = qKpa * f.EffectiveAreaM2 * cn * sinPow * f.DragMult * strength;
+            Vector3 fTotal = -normalWorld * (signDot * normalMagKN)
+                             - velDir * (qKpa * f.EffectiveAreaM2 * 0.025f * f.DragMult * strength);
 
-            float cd = dCurve * dMach * f.EffectiveLiftCoeff * f.DragMult;
-            float dragMag = (float)(qPa * (double)(PhysicsGlobals.LiftDragMultiplier * cd));
-            dragKN = (!float.IsNaN(dragMag) && dragMag != 0f) ? (-velDir * dragMag) : Vector3.zero;
+            if (absDot > 1e-4f && absDot < 0.55f && mach < 2.0f)
+            {
+                float subFactor = 1f - Mathf.Clamp01((mach - 0.60f) / 1.40f);
+                float aoaFade = 1f - (absDot / 0.55f);
+                float attachedKN = qKpa * f.EffectiveAreaM2 * 0.55f * subFactor * aoaFade * absDot * f.LiftMult * strength;
+                Vector3 perpDir = Vector3.ProjectOnPlane(-normalWorld * signDot, velDir);
+                if (perpDir.sqrMagnitude > 1e-6f)
+                    fTotal += perpDir.normalized * attachedKN;
+            }
+
+            float dragProj = Vector3.Dot(fTotal, -velDir);
+            dragKN = (!float.IsNaN(dragProj) && dragProj > 0f) ? (-velDir * dragProj) : Vector3.zero;
+            liftKN = fTotal - dragKN;
+            if (float.IsNaN(liftKN.x) || float.IsNaN(liftKN.y) || float.IsNaN(liftKN.z))
+                liftKN = Vector3.zero;
         }
 
         /// <summary>
