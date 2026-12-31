@@ -329,7 +329,7 @@ namespace VectorAeroLab.Aero
                     for (int i = 0; i < _flaps.Flaps.Count && Result.SurfaceDiagCount < Result.SurfaceDiags.Length; i++)
                     {
                         var f = _flaps.Flaps[i];
-                        _flaps.EvaluateFlap(f, f.SkydiverTrim, velDir, atmo.DynamicPressurePa, (float)atmo.Mach, out _, out _, out Vector3 fCop);
+                        _flaps.EvaluateFlap(f, f.BaseFoldForEval, velDir, atmo.DynamicPressurePa, (float)atmo.Mach, out _, out _, out Vector3 fCop);
                         Result.SurfaceDiags[Result.SurfaceDiagCount++] = new ControlSurfaceDiag
                         {
                             WorldPos = fCop,
