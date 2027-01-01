@@ -158,9 +158,12 @@ namespace VectorAeroLab.Core
 
     public sealed class AeroSweepOutput
     {
-        public const int SweepSamples = 29; // -15 deg to +90 deg in 3.75 deg steps
+        public const int SweepSamples = 29;
         public const float SweepMinAoA = -15f;
         public const float SweepMaxAoA = 90f;
+
+        public float CurveMinAoA = -15f;
+        public float CurveMaxAoA = 90f;
 
         public readonly AeroPointResult[] Curve = new AeroPointResult[SweepSamples];
         public readonly RegimeHealth[] Regimes = new RegimeHealth[4];

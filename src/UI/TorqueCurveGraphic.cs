@@ -42,11 +42,16 @@ namespace VectorAeroLab.UI
         private static readonly Color RcsBand   = new Color(0.220f, 0.741f, 0.973f, 0.10f);
         private static readonly Color RcsEdge   = new Color(0.220f, 0.741f, 0.973f, 0.32f);
 
-        public void Refresh(AeroSweepOutput data, float targetAoA, bool includeRcs)
+        public float RangeMinAoA { get; private set; } = AeroSweepOutput.SweepMinAoA;
+        public float RangeMaxAoA { get; private set; } = AeroSweepOutput.SweepMaxAoA;
+
+        public void Refresh(AeroSweepOutput data, float targetAoA, bool includeRcs, float minAoA, float maxAoA)
         {
             Data = data;
             TargetAoADeg = targetAoA;
             IncludeRcs = includeRcs;
+            RangeMinAoA = minAoA;
+            RangeMaxAoA = Mathf.Max(minAoA + 10f, maxAoA);
             ComputeScale();
             SetVerticesDirty();
         }
@@ -97,11 +102,13 @@ namespace VectorAeroLab.UI
 
             float yZero = (y0 + y1) * 0.5f;
 
-            // Vertical AoA gridlines: 0, 15, 30, 45, 60, 75, 90
-            for (int deg = 0; deg <= 90; deg += 15)
+            // Vertical AoA gridlines adapting cleanly to PLANE (-5..55) vs FULL (-15..90) range
+            int stepDeg = (RangeMaxAoA - RangeMinAoA) <= 65f ? 10 : 15;
+            int firstDeg = Mathf.CeilToInt(RangeMinAoA / stepDeg) * stepDeg;
+            for (int deg = firstDeg; deg <= (int)RangeMaxAoA; deg += stepDeg)
             {
                 float gx = AoAToX(deg, x0, pw);
-                Color gc = (deg == 0 || deg == 45 || deg == 90) ? new Color(1f, 1f, 1f, 0.12f) : GridLine;
+                Color gc = (deg == 0 || deg == 30 || deg == 45 || deg == 90) ? new Color(1f, 1f, 1f, 0.12f) : GridLine;
                 AeroLabAA.AddQuad(vh, gx - 0.5f, y0, gx + 0.5f, y1, gc);
             }
 
@@ -203,9 +210,9 @@ namespace VectorAeroLab.UI
             }
         }
 
-        private static float AoAToX(float aoaDeg, float x0, float pw)
+        private float AoAToX(float aoaDeg, float x0, float pw)
         {
-            float frac = Mathf.Clamp01((aoaDeg - AeroSweepOutput.SweepMinAoA) / (AeroSweepOutput.SweepMaxAoA - AeroSweepOutput.SweepMinAoA));
+            float frac = Mathf.Clamp01((aoaDeg - RangeMinAoA) / Mathf.Max(1f, RangeMaxAoA - RangeMinAoA));
             return x0 + frac * pw;
         }
 
@@ -225,7 +232,7 @@ namespace VectorAeroLab.UI
                 return;
             float pw = Mathf.Max(8f, r.width - PadLeft - PadRight);
             float frac = Mathf.Clamp01((lp.x - (r.xMin + PadLeft)) / pw);
-            float aoa = Mathf.Round((AeroSweepOutput.SweepMinAoA + frac * (AeroSweepOutput.SweepMaxAoA - AeroSweepOutput.SweepMinAoA)) * 2f) * 0.5f;
+            float aoa = Mathf.Round((RangeMinAoA + frac * (RangeMaxAoA - RangeMinAoA)) * 2f) * 0.5f;
             TargetAoADeg = aoa;
             OnAoAScrubbed?.Invoke(aoa);
         }

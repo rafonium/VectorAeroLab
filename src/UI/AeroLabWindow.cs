@@ -27,12 +27,15 @@ namespace VectorAeroLab.UI
         public CelestialBody SelectedBody => _bodies.Count > 0 ? _bodies[_bodyIdx] : FlightGlobals.GetHomeBody();
         public double AltitudeM { get; private set; } = 50000.0;
         public double Mach { get; private set; } = 12.0;
-        public double TargetAoADeg { get; private set; } = 45.0;
+        public double TargetAoADeg { get; private set; } = 35.0;
         public double BetaDeg => _sideslipOn ? 5.0 : 0.0;
         public MassConfigMode MassMode { get; private set; } = MassConfigMode.Reentry10Pct;
         public bool IncludeRcs { get; private set; } = true;
         public bool Show3DOverlay { get; private set; } = true;
-        public bool PreferFar { get; private set; } = true;
+        public bool PreferFar { get; private set; } = false;
+        public bool PlaneZoomMode { get; private set; } = true;
+        public float CurveMinAoA => PlaneZoomMode ? -5f : -15f;
+        public float CurveMaxAoA => PlaneZoomMode ? 55f : 90f;
 
         private readonly List<CelestialBody> _bodies = new List<CelestialBody>(12);
         private int _bodyIdx;
@@ -48,8 +51,8 @@ namespace VectorAeroLab.UI
         private AeroLabPanelGraphic _frameBg;
 
         // Header
-        private AeroLabPanelGraphic _engBg, _btn3dBg, _btnRcsBg, _btnBetaBg;
-        private TextMeshProUGUI _engLbl, _btn3dLbl, _btnRcsLbl, _btnBetaLbl;
+        private AeroLabPanelGraphic _engBg, _btnRangeBg, _btn3dBg, _btnRcsBg, _btnBetaBg;
+        private TextMeshProUGUI _engLbl, _btnRangeLbl, _btn3dLbl, _btnRcsLbl, _btnBetaLbl;
 
         // Condition controls
         private TextMeshProUGUI _bodyLbl, _altValLbl, _machValLbl, _aoaValLbl;
@@ -68,6 +71,7 @@ namespace VectorAeroLab.UI
         // Hero Curve
         private TorqueCurveGraphic _curve;
         private TextMeshProUGUI _curveScaleLbl, _curveCursorLbl;
+        private readonly TextMeshProUGUI[] _xTickLbls = new TextMeshProUGUI[8];
 
         // Metrics row
         private TextMeshProUGUI _mTrimVal, _mStaticVal, _mLdVal, _mVtermVal, _mLatVal;
@@ -144,13 +148,25 @@ namespace VectorAeroLab.UI
             var title = AeroLabResources.CreateText("Title", hdr.transform, "AERO LAB", 8.8f, AeroLabResources.Fg, TextAlignmentOptions.Left, FontStyles.Bold);
             AeroLabResources.SetTopLeft(title.rectTransform, 8f, 5f, 70f, 16f);
 
-            AeroLabResources.CreateButton("EngBtn", hdr.transform, "STOCK", 7.2f, () =>
+            AeroLabResources.CreateButton("EngBtn", hdr.transform, "STOCK 1:1", 7.2f, () =>
             {
                 PreferFar = !PreferFar;
                 RefreshControlStyles();
                 OnParametersChanged?.Invoke();
             }, out _engBg, out _engLbl);
             AeroLabResources.SetTopLeft(_engBg.rectTransform, 82f, 4f, 118f, 18f);
+
+            AeroLabResources.CreateButton("BtnRange", hdr.transform, "0..55°", 7.2f, () =>
+            {
+                PlaneZoomMode = !PlaneZoomMode;
+                if (TargetAoADeg < CurveMinAoA || TargetAoADeg > CurveMaxAoA)
+                    TargetAoADeg = Math.Max(CurveMinAoA, Math.Min(CurveMaxAoA, TargetAoADeg));
+                SyncAoARangeControls();
+                SyncSlidersQuiet();
+                RefreshControlStyles();
+                OnParametersChanged?.Invoke();
+            }, out _btnRangeBg, out _btnRangeLbl);
+            AeroLabResources.SetTopLeft(_btnRangeBg.rectTransform, 256f, 4f, 62f, 18f);
 
             AeroLabResources.CreateButton("Btn3D", hdr.transform, "3D", 7.4f, () =>
             {
@@ -305,14 +321,38 @@ namespace VectorAeroLab.UI
             _curveCursorLbl = AeroLabResources.CreateText("LCur", go.transform, "DRAG GRAPH TO SCRUB AoA", 6.5f, AeroLabResources.FgMuted, TextAlignmentOptions.Center, FontStyles.Bold);
             AeroLabResources.SetTopLeft(_curveCursorLbl.rectTransform, 86f, 2f, 260f, 11f);
 
-            string[] xTicks = { "-15°", "0°", "15°", "30°", "45°", "60°", "75°", "90°" };
-            float[] xDegs = { -15f, 0f, 15f, 30f, 45f, 60f, 75f, 90f };
-            for (int i = 0; i < xTicks.Length; i++)
+            for (int i = 0; i < _xTickLbls.Length; i++)
             {
-                float frac = (xDegs[i] + 15f) / 105f;
+                _xTickLbls[i] = AeroLabResources.CreateText("XT_" + i, go.transform, "", 6.4f, AeroLabResources.FgMuted, TextAlignmentOptions.Center);
+                AeroLabResources.SetTopLeft(_xTickLbls[i].rectTransform, 0f, 141f, 28f, 11f);
+            }
+            SyncAoARangeControls();
+        }
+
+        private static readonly float[] PlaneTickDegs = { -5f, 0f, 10f, 20f, 30f, 40f, 50f, 55f };
+        private static readonly float[] FullTickDegs = { -15f, 0f, 15f, 30f, 45f, 60f, 75f, 90f };
+
+        private void SyncAoARangeControls()
+        {
+            if (_slAoA != null)
+            {
+                _suppressSlider = true;
+                _slAoA.minValue = CurveMinAoA;
+                _slAoA.maxValue = CurveMaxAoA;
+                _slAoA.value = Mathf.Clamp((float)TargetAoADeg, CurveMinAoA, CurveMaxAoA);
+                _suppressSlider = false;
+            }
+
+            if (_xTickLbls[0] == null) return;
+            float[] degs = PlaneZoomMode ? PlaneTickDegs : FullTickDegs;
+            float span = Mathf.Max(1f, CurveMaxAoA - CurveMinAoA);
+            for (int i = 0; i < _xTickLbls.Length; i++)
+            {
+                float d = degs[i];
+                float frac = (d - CurveMinAoA) / span;
                 float tx = 8f + frac * 452f - 14f;
-                var tl = AeroLabResources.CreateText("XT_" + i, go.transform, xTicks[i], 6.4f, AeroLabResources.FgMuted, TextAlignmentOptions.Center);
-                AeroLabResources.SetTopLeft(tl.rectTransform, tx, 141f, 28f, 11f);
+                AeroLabResources.SetTopLeft(_xTickLbls[i].rectTransform, tx, 141f, 28f, 11f);
+                _xTickLbls[i].text = string.Format(CultureInfo.InvariantCulture, "{0:0}°", d);
             }
         }
 
@@ -417,6 +457,15 @@ namespace VectorAeroLab.UI
             if (_aoaValLbl != null)
                 _aoaValLbl.text = string.Format(CultureInfo.InvariantCulture, "AoA {0:+0.0;-0.0;0.0}°", TargetAoADeg);
 
+            if (_btnRangeBg != null && _btnRangeLbl != null)
+            {
+                _btnRangeLbl.text = PlaneZoomMode ? "0..55°" : "-15..90°";
+                AeroLabResources.SetButtonStyle(_btnRangeBg, _btnRangeLbl,
+                    PlaneZoomMode ? AeroLabResources.AccentFill : AeroLabResources.Surface1,
+                    PlaneZoomMode ? AeroLabResources.Accent : AeroLabResources.Line,
+                    PlaneZoomMode ? AeroLabResources.Accent : AeroLabResources.Fg2);
+            }
+
             AeroLabResources.SetButtonStyle(_btn3dBg, _btn3dLbl,
                 Show3DOverlay ? AeroLabResources.AccentFill : AeroLabResources.WellBg,
                 Show3DOverlay ? AeroLabResources.Accent : AeroLabResources.Line,
@@ -467,11 +516,11 @@ namespace VectorAeroLab.UI
             }
             else
             {
-                _engLbl.text = data != null ? data.EngineName : "STOCK AERO";
-                AeroLabResources.SetButtonStyle(_engBg, _engLbl, AeroLabResources.WellBg, AeroLabResources.Line, AeroLabResources.Fg2);
+                _engLbl.text = data != null ? data.EngineName : "STOCK 1:1";
+                AeroLabResources.SetButtonStyle(_engBg, _engLbl, AeroLabResources.OkFill, AeroLabResources.Ok, AeroLabResources.Ok);
             }
 
-            _curve.Refresh(data, (float)TargetAoADeg, IncludeRcs);
+            _curve.Refresh(data, (float)TargetAoADeg, IncludeRcs, CurveMinAoA, CurveMaxAoA);
             _curveScaleLbl.text = string.Format(CultureInfo.InvariantCulture, "±{0:0.#} kN·m", _curve.ScaleMaxTorqueKNm);
 
             if (data == null || !data.Valid)

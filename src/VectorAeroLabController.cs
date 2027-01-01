@@ -129,7 +129,9 @@ namespace VectorAeroLab
                 _window.BetaDeg,
                 _window.MassMode,
                 _window.IncludeRcs,
-                _window.PreferFar);
+                _window.PreferFar,
+                _window.CurveMinAoA,
+                _window.CurveMaxAoA);
 
             _window.RenderResult(
                 _engine.Result,

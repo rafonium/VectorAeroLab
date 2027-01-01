@@ -65,11 +65,15 @@ namespace VectorAeroLab.Aero
             double betaDeg,
             MassConfigMode massMode,
             bool includeRcs,
-            bool preferFar)
+            bool preferFar,
+            float sweepMinAoA = AeroSweepOutput.SweepMinAoA,
+            float sweepMaxAoA = AeroSweepOutput.SweepMaxAoA)
         {
             _sw.Restart();
             Result.Valid = false;
             Result.SurfaceDiagCount = 0;
+            Result.CurveMinAoA = sweepMinAoA;
+            Result.CurveMaxAoA = Math.Max(sweepMinAoA + 10f, sweepMaxAoA);
 
             List<Part> parts = EditorLogic.fetch != null ? EditorLogic.SortedShipList : null;
             if (parts == null || parts.Count == 0 || body == null)
@@ -111,20 +115,20 @@ namespace VectorAeroLab.Aero
 
             bool useFar = preferFar && _far.IsFarInstalled && _far.HasEditorApi && _far.IsReady;
             if (!useFar)
-                _stock.CaptureShip(parts, _flaps);
+                _stock.CaptureShip(parts, _flaps, activeCoM, in basis);
 
             Result.EngineName = useFar
                 ? (Result.HasStarshipFlaps ? "FAR·REDUX + FLAPS" : "FAR·REDUX")
-                : (Result.HasStarshipFlaps ? "STOCK + FLAPS" : "STOCK AERO");
+                : (Result.HasStarshipFlaps ? "STOCK 1:1 + FLAPS" : "STOCK 1:1");
 
             AtmosphereSample atmo = AtmosphereSample.Sample(body, altitudeM, mach);
             float rcsAuth = includeRcs ? rcsPitch : 0f;
 
-            // 1. 29-point AoA Sweep (-15 deg to +90 deg) for Hero Pitch Torque & Control Authority Curve
+            // 1. 29-point AoA Sweep across active range (PLANE -5..+55 deg OR FULL -15..+90 deg)
             for (int i = 0; i < AeroSweepOutput.SweepSamples; i++)
             {
-                float aoa = AeroSweepOutput.SweepMinAoA +
-                    (AeroSweepOutput.SweepMaxAoA - AeroSweepOutput.SweepMinAoA) * (i / (float)(AeroSweepOutput.SweepSamples - 1));
+                float aoa = Result.CurveMinAoA +
+                    (Result.CurveMaxAoA - Result.CurveMinAoA) * (i / (float)(AeroSweepOutput.SweepSamples - 1));
                 Result.Curve[i] = EvaluatePoint(
                     body, in atmo, in basis, activeCoM, aoa, betaDeg, rcsPitch, useFar, collectDiags: false);
             }
@@ -218,6 +222,13 @@ namespace VectorAeroLab.Aero
                     TerminalVelMs = rTerm,
                     Status = st
                 };
+            }
+
+            // Reset FAR control surfaces back to neutral (0 deg) so editor elevons/rudders don't stay visually deflected!
+            if (useFar)
+            {
+                _far.TryEvaluate(body, altitudeM, mach, 0.0, 0.0, 0.0, 0.0, 0.0,
+                    activeCoM, true, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _);
             }
 
             _sw.Stop();
