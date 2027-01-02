@@ -183,12 +183,6 @@ namespace VectorAeroLab.UI
                 AeroLabAA.AddCircleFilled(vh, new Vector2(tx, tNeutY), 3.8f, 18, AeroLabResources.Accent, aa);
                 AeroLabAA.AddCircleOutline(vh, new Vector2(tx, tNeutY), 5.6f, 18, 1.1f, trimBarCol, aa);
             }
-
-            // 1px outer well seam
-            AeroLabAA.AddQuad(vh, r.xMin, r.yMax - 1f, r.xMax, r.yMax, AeroLabResources.Line);
-            AeroLabAA.AddQuad(vh, r.xMin, r.yMin, r.xMax, r.yMin + 1f, AeroLabResources.Line);
-            AeroLabAA.AddQuad(vh, r.xMin, r.yMin, r.xMin + 1f, r.yMax, AeroLabResources.Line);
-            AeroLabAA.AddQuad(vh, r.xMax - 1f, r.yMin, r.xMax, r.yMax, AeroLabResources.Line);
         }
 
         private static void AddBandStrip(VertexHelper vh, Vector2[] lo, Vector2[] hi, int n, Color col)

@@ -104,7 +104,7 @@ namespace VectorAeroLab.UI
             _rootRt = GetComponent<RectTransform>();
             AeroLabResources.SetTopLeft(_rootRt, 90f, 80f, 484f, 404f);
 
-            _frameBg = AeroLabResources.CreatePanel("Frame", transform, AeroLabResources.PanelBg, AeroLabResources.LineStrong, 1f, true);
+            _frameBg = AeroLabResources.CreatePanel("Frame", transform, AeroLabResources.PanelBg, Color.clear, 1f, true);
             AeroLabResources.Stretch(_frameBg.rectTransform);
 
             BuildHeader();
@@ -138,8 +138,7 @@ namespace VectorAeroLab.UI
 
         private void BuildHeader()
         {
-            var hdr = AeroLabResources.CreatePanel("Header", transform, AeroLabResources.Surface1, AeroLabResources.Line, 1f, true);
-            hdr.BorderTop = hdr.BorderLeft = hdr.BorderRight = false;
+            var hdr = AeroLabResources.CreatePanel("Header", transform, AeroLabResources.Surface1, Color.clear, 0f, true);
             AeroLabResources.SetTopLeft(hdr.rectTransform, 0f, 0f, 484f, 26f);
 
             var drag = hdr.gameObject.AddComponent<HeaderDragHandler>();
@@ -199,7 +198,7 @@ namespace VectorAeroLab.UI
 
         private void BuildConditionBar()
         {
-            var well = AeroLabResources.CreatePanel("CondWell", transform, AeroLabResources.WellBg, AeroLabResources.Line, 1f);
+            var well = AeroLabResources.CreatePanel("CondWell", transform, AeroLabResources.WellBg, Color.clear, 0f);
             AeroLabResources.SetTopLeft(well.rectTransform, 8f, 32f, 468f, 56f);
 
             // Row 1 (y=5): Planet selector | 4 Presets | Mass Mode
@@ -358,7 +357,7 @@ namespace VectorAeroLab.UI
 
         private void BuildMetricsRow()
         {
-            var well = AeroLabResources.CreatePanel("MetricsWell", transform, AeroLabResources.WellBg, AeroLabResources.Line, 1f);
+            var well = AeroLabResources.CreatePanel("MetricsWell", transform, AeroLabResources.WellBg, Color.clear, 0f);
             AeroLabResources.SetTopLeft(well.rectTransform, 8f, 295f, 468f, 40f);
 
             BuildMetricCell(well.transform, "TRIM DEFLECT", 6f,   90f, out _mTrimVal);
@@ -378,7 +377,7 @@ namespace VectorAeroLab.UI
 
         private void BuildContextBar()
         {
-            var bar = AeroLabResources.CreatePanel("CtxBar", transform, AeroLabResources.Surface1, AeroLabResources.Line, 1f);
+            var bar = AeroLabResources.CreatePanel("CtxBar", transform, AeroLabResources.Surface1, Color.clear, 0f);
             AeroLabResources.SetTopLeft(bar.rectTransform, 8f, 340f, 468f, 30f);
 
             _ctxLbl = AeroLabResources.CreateText("CtxLbl", bar.transform, "--", 7.8f, AeroLabResources.Fg2, TextAlignmentOptions.Left, FontStyles.Bold, true);
@@ -395,8 +394,7 @@ namespace VectorAeroLab.UI
 
         private void BuildFooter()
         {
-            var foot = AeroLabResources.CreatePanel("Footer", transform, AeroLabResources.Surface1, AeroLabResources.Line, 1f, true);
-            foot.BorderBottom = foot.BorderLeft = foot.BorderRight = false;
+            var foot = AeroLabResources.CreatePanel("Footer", transform, AeroLabResources.Surface1, Color.clear, 0f, true);
             AeroLabResources.SetTopLeft(foot.rectTransform, 0f, 378f, 484f, 26f);
 
             _statusDot = AeroLabResources.CreatePanel("SDot", foot.transform, AeroLabResources.FgDim, Color.clear, 0f);
@@ -694,7 +692,7 @@ namespace VectorAeroLab.UI
 
         internal void SetDragBorder(bool dragging)
         {
-            _frameBg.BorderColor = dragging ? AeroLabResources.Accent : AeroLabResources.LineStrong;
+            _frameBg.BorderColor = dragging ? AeroLabResources.Accent : Color.clear;
             _frameBg.SetVerticesDirty();
         }
 

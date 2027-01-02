@@ -2,20 +2,21 @@ using System;
 using System.Reflection;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace VectorAeroLab.UI
 {
     /// <summary>
-    /// Stepped Matte Tactical Aerospace palette & clean uGUI builder helpers
+    /// Borderless Stepped Matte Tactical Aerospace palette & clean uGUI builder helpers
     /// (matching VectorHUD visual design language with zero hard dependency).
     /// </summary>
     public static class AeroLabResources
     {
-        public static readonly Color PanelBg    = new Color(0.039f, 0.047f, 0.063f, 0.96f); // #0A0C10
-        public static readonly Color Surface1   = new Color(0.067f, 0.082f, 0.110f, 1.00f); // #11151C
-        public static readonly Color Surface2   = new Color(0.098f, 0.122f, 0.161f, 1.00f); // #191F29
-        public static readonly Color WellBg     = new Color(0.024f, 0.031f, 0.043f, 1.00f); // #06080B
+        public static readonly Color PanelBg    = new Color(0.055f, 0.071f, 0.094f, 0.97f); // #0E1218 (floating matte window)
+        public static readonly Color Surface1   = new Color(0.075f, 0.094f, 0.133f, 1.00f); // #131822
+        public static readonly Color Surface2   = new Color(0.110f, 0.141f, 0.196f, 1.00f); // #1C2432
+        public static readonly Color WellBg     = new Color(0.020f, 0.027f, 0.039f, 1.00f); // #05070A
 
         public static readonly Color Line       = new Color(1.00f, 1.00f, 1.00f, 0.13f);
         public static readonly Color LineSoft   = new Color(1.00f, 1.00f, 1.00f, 0.06f);
@@ -27,13 +28,13 @@ namespace VectorAeroLab.UI
         public static readonly Color FgDim      = new Color(0.285f, 0.324f, 0.385f, 1.00f);
 
         public static readonly Color Accent     = new Color(0.220f, 0.741f, 0.973f, 1.00f); // #38BDF8
-        public static readonly Color AccentFill = new Color(0.220f, 0.741f, 0.973f, 0.14f);
+        public static readonly Color AccentFill = new Color(0.220f, 0.741f, 0.973f, 0.19f);
         public static readonly Color Ok         = new Color(0.133f, 0.773f, 0.369f, 1.00f); // #22C55E
-        public static readonly Color OkFill     = new Color(0.133f, 0.773f, 0.369f, 0.14f);
+        public static readonly Color OkFill     = new Color(0.133f, 0.773f, 0.369f, 0.19f);
         public static readonly Color Amber      = new Color(0.961f, 0.620f, 0.043f, 1.00f); // #F59E0B
-        public static readonly Color AmberFill  = new Color(0.961f, 0.620f, 0.043f, 0.14f);
+        public static readonly Color AmberFill  = new Color(0.961f, 0.620f, 0.043f, 0.19f);
         public static readonly Color Danger     = new Color(0.937f, 0.267f, 0.267f, 1.00f); // #EF4444
-        public static readonly Color DangerFill = new Color(0.937f, 0.267f, 0.267f, 0.16f);
+        public static readonly Color DangerFill = new Color(0.937f, 0.267f, 0.267f, 0.20f);
 
         public const float FontScale = 1.24f;
 
@@ -103,13 +104,17 @@ namespace VectorAeroLab.UI
             var go = CreateUIObject(name, parent);
             bg = go.AddComponent<AeroLabPanelGraphic>();
             bg.FillColor = Surface1;
-            bg.BorderColor = Line;
+            bg.BorderColor = Color.clear;
             bg.BorderThickness = 1f;
+            bg.HoverHighlight = true;
             bg.raycastTarget = true;
 
             var btn = go.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
             if (onClick != null) btn.onClick.AddListener(() => onClick());
+
+            var hover = go.AddComponent<AeroLabHoverRelay>();
+            hover.Graphic = bg;
 
             lbl = CreateText("Lbl", go.transform, label, fontSize, Fg2, TextAlignmentOptions.Center, FontStyles.Bold);
             Stretch(lbl.rectTransform, 1f, 0f, 1f, 0f);
@@ -123,7 +128,7 @@ namespace VectorAeroLab.UI
             var go = CreateUIObject(name, parent);
             rt = go.GetComponent<RectTransform>();
 
-            var track = CreatePanel("Track", go.transform, WellBg, Line, 1f, true);
+            var track = CreatePanel("Track", go.transform, WellBg, Color.clear, 0f, true);
             Stretch(track.rectTransform, 0f, 4f, 0f, 4f);
 
             var fillArea = CreateUIObject("FillArea", go.transform);
@@ -133,7 +138,7 @@ namespace VectorAeroLab.UI
 
             var handleArea = CreateUIObject("HandleArea", go.transform);
             Stretch(handleArea.GetComponent<RectTransform>(), 4f, 0f, 4f, 0f);
-            var handle = CreatePanel("Handle", handleArea.transform, Accent, WellBg, 1f, true);
+            var handle = CreatePanel("Handle", handleArea.transform, Accent, Color.clear, 0f, true);
             handle.rectTransform.sizeDelta = new Vector2(8f, 12f);
 
             var sl = go.AddComponent<Slider>();
@@ -148,12 +153,14 @@ namespace VectorAeroLab.UI
             return sl;
         }
 
-        public static void SetButtonStyle(AeroLabPanelGraphic bg, TextMeshProUGUI lbl, Color fill, Color border, Color text)
+        public static void SetButtonStyle(
+            AeroLabPanelGraphic bg, TextMeshProUGUI lbl, Color fill, Color border, Color text, bool keepBorder = false)
         {
-            if (bg != null && (bg.FillColor != fill || bg.BorderColor != border))
+            Color effBorder = keepBorder ? border : Color.clear;
+            if (bg != null && (bg.FillColor != fill || bg.BorderColor != effBorder))
             {
                 bg.FillColor = fill;
-                bg.BorderColor = border;
+                bg.BorderColor = effBorder;
                 bg.SetVerticesDirty();
             }
             if (lbl != null && lbl.color != text)
@@ -176,6 +183,38 @@ namespace VectorAeroLab.UI
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.offsetMin = new Vector2(left, bottom);
             rt.offsetMax = new Vector2(-right, -top);
+        }
+
+        private sealed class AeroLabHoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+        {
+            public AeroLabPanelGraphic Graphic;
+
+            public void OnPointerEnter(PointerEventData eventData)
+            {
+                if (Graphic != null && !Graphic.IsHovered)
+                {
+                    Graphic.IsHovered = true;
+                    Graphic.SetVerticesDirty();
+                }
+            }
+
+            public void OnPointerExit(PointerEventData eventData)
+            {
+                if (Graphic != null && Graphic.IsHovered)
+                {
+                    Graphic.IsHovered = false;
+                    Graphic.SetVerticesDirty();
+                }
+            }
+
+            private void OnDisable()
+            {
+                if (Graphic != null && Graphic.IsHovered)
+                {
+                    Graphic.IsHovered = false;
+                    Graphic.SetVerticesDirty();
+                }
+            }
         }
     }
 }
